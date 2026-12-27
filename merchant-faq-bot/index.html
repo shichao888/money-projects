@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>商家客服问答机器人模板</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f4f6f9;color:#1c2333}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:25px;margin:8px 0 4px} .sub{color:#68738a;margin:0 0 20px;font-size:14px;line-height:1.6}
+  .grid{display:grid;grid-template-columns:1fr 380px;gap:18px} @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid #e2e7f0;border-radius:14px;padding:18px}
+  h2{font-size:16px;margin:0 0 10px}
+  textarea{width:100%;height:340px;padding:12px;border:1px solid #ccd4e2;border-radius:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.55}
+  button{cursor:pointer;border:0;border-radius:10px;padding:11px 16px;font-size:15px}
+  .primary{background:#1769ff;color:#fff;font-weight:700;width:100%;margin-top:12px}
+  .err{color:#d92d20;font-size:13px;min-height:18px;margin-top:8px}
+  .chat{height:380px;overflow-y:auto;background:#f7f9fc;border:1px solid #e2e7f0;border-radius:12px;padding:12px}
+  .msg{max-width:82%;padding:9px 12px;border-radius:14px;margin:8px 0;line-height:1.55;font-size:14px;white-space:pre-wrap;word-break:break-word}
+  .bot{background:#fff;border:1px solid #e2e7f0;border-bottom-left-radius:4px}
+  .me{background:#1769ff;color:#fff;margin-left:auto;border-bottom-right-radius:4px}
+  .row{display:flex;gap:8px;margin-top:10px}
+  .row input{flex:1;padding:11px;border:1px solid #ccd4e2;border-radius:10px;font-size:15px}
+  .send{background:#1769ff;color:#fff}
+  .quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .quick button{background:#eef3ff;color:#1769ff;padding:7px 11px;font-size:13px;border-radius:999px}
+  code{background:#eef1f6;padding:2px 6px;border-radius:6px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>💬 商家客服问答机器人模板</h1>
+  <p class="sub">商家把产品、价格、营业时间填进左边 JSON，右边立刻生成可聊天的客服小部件。纯前端、关键词匹配，不调用任何外部接口，不收集访客信息。</p>
+  <div class="grid">
+    <div class="card">
+      <h2>① 商家配置（JSON）</h2>
+      <textarea id="config" spellcheck="false"></textarea>
+      <div class="err" id="err"></div>
+      <button class="primary" id="apply">应用配置并预览</button>
+      <p class="sub" style="margin-top:12px">字段说明：<code>shopName</code> 店名；<code>welcome</code> 欢迎语；<code>fallback</code> 没匹配到时的回复；<code>faqs</code> 每条含 <code>keywords</code>（触发词数组）和 <code>answer</code>（回复）。</p>
+    </div>
+    <div class="card">
+      <h2 id="shopTitle">② 客服预览</h2>
+      <div class="chat" id="chat"></div>
+      <div class="quick" id="quick"></div>
+      <div class="row">
+        <input id="input" placeholder="输入问题，例如：几点开门？多少钱？">
+        <button class="send" id="send">发送</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const DEFAULT_CONFIG = {
+  shopName: "示例面馆",
+  welcome: "您好，欢迎来到示例面馆！可以问我营业时间、价格、地址、能不能外卖。",
+  fallback: "这个问题我还没学会，您可以换个问法，或拨打店里电话咨询（请商家在配置里改成真实信息）。",
+  faqs: [
+    { keywords: ["营业","开门","关门","几点","时间"], answer: "我们每天 07:00–21:00 营业，全年无休。" },
+    { keywords: ["价格","多少钱","价目","收费"], answer: "招牌牛肉面 15 元，素面 10 元，卤蛋 2 元/个，加面免费。" },
+    { keywords: ["地址","在哪","位置","怎么走"], answer: "我们在示例路 88 号，地铁 2 号线示例站 B 出口步行 3 分钟。" },
+    { keywords: ["外卖","配送","送餐"], answer: "支持外卖，3 公里内满 20 元免配送费，一般 30 分钟左右送达。" },
+    { keywords: ["停车","车位"], answer: "门口有免费停车位，饭点车位紧张，建议错峰。" },
+    { keywords: ["预约","订座","包间"], answer: "可以提前电话预约，包间最低消费 200 元。" }
+  ]
+};
+const $ = id => document.getElementById(id);
+let cfg = DEFAULT_CONFIG;
+$("config").value = JSON.stringify(DEFAULT_CONFIG, null, 2);
+
+function addMsg(text, who){
+  const d = document.createElement("div");
+  d.className = "msg " + who; d.textContent = text;
+  $("chat").appendChild(d); $("chat").scrollTop = $("chat").scrollHeight;
+}
+function answer(q){
+  const s = q.toLowerCase();
+  let best = null, bestScore = 0;
+  for(const f of cfg.faqs || []){
+    let score = 0;
+    for(const k of f.keywords || []) if(k && s.includes(String(k).toLowerCase())) score += String(k).length;
+    if(score > bestScore){ bestScore = score; best = f; }
+  }
+  return best ? best.answer : (cfg.fallback || "暂时无法回答这个问题。");
+}
+function resetChat(){
+  $("chat").innerHTML = "";
+  $("shopTitle").textContent = "② 客服预览 · " + (cfg.shopName || "商家客服");
+  addMsg(cfg.welcome || "您好，有什么可以帮您？", "bot");
+  const quick = $("quick"); quick.innerHTML = "";
+  ["几点开门？","多少钱？","地址在哪？","能外卖吗？"].forEach(q => {
+    const b = document.createElement("button"); b.textContent = q;
+    b.onclick = () => ask(q); quick.appendChild(b);
+  });
+}
+function ask(q){
+  const text = (q || $("input").value).trim(); if(!text) return;
+  addMsg(text, "me"); $("input").value = "";
+  setTimeout(() => addMsg(answer(text), "bot"), 250);
+}
+$("send").onclick = () => ask();
+$("input").addEventListener("keydown", e => { if(e.key === "Enter") ask(); });
+$("apply").onclick = () => {
+  try {
+    const parsed = JSON.parse($("config").value);
+    if(!Array.isArray(parsed.faqs)) throw new Error("faqs 必须是数组");
+    cfg = parsed; $("err").textContent = ""; resetChat();
+  } catch(e){ $("err").textContent = "JSON 格式有误：" + e.message; }
+};
+resetChat();
+</script>
+</body>
+</html>

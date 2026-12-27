@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>短视频标题文案生成器</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1115;color:#f2f2f2}
+  .wrap{max-width:760px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:26px;margin:8px 0 4px} .sub{color:#9aa3b2;margin:0 0 20px;font-size:14px}
+  .card{background:#1a1e27;border:1px solid #2a3040;border-radius:14px;padding:18px;margin-bottom:16px}
+  label{display:block;font-size:14px;color:#c7cedb;margin:12px 0 6px}
+  select,input{width:100%;padding:12px;border-radius:10px;border:1px solid #333b4d;background:#11141b;color:#fff;font-size:16px}
+  button{cursor:pointer;border:0;border-radius:10px;padding:12px 18px;font-size:16px}
+  .go{width:100%;margin-top:18px;background:#fe2c55;color:#fff;font-weight:700}
+  .item{background:#11141b;border:1px solid #2a3040;border-radius:10px;padding:12px;margin:10px 0;display:flex;gap:10px;align-items:flex-start}
+  .item p{flex:1;margin:0;line-height:1.6;word-break:break-word}
+  .copy{background:#2a3040;color:#fff;padding:8px 12px;font-size:14px;white-space:nowrap}
+  h2{font-size:17px;margin:18px 0 4px;color:#ffd166}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#fff;color:#111;padding:10px 18px;border-radius:999px;display:none;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎬 短视频标题文案生成器</h1>
+  <p class="sub">选行业、填主题，一键生成钩子标题、发布文案和话题标签。纯本地运行，不上传任何数据。</p>
+  <div class="card">
+    <label>行业</label>
+    <select id="industry">
+      <option value="history">历史科普</option>
+      <option value="family">家庭日常</option>
+      <option value="merchant">本地商家</option>
+    </select>
+    <label>视频主题（必填）</label>
+    <input id="topic" placeholder="例如：圆明园 / 爸爸加班回家 / 新开的面馆" maxlength="40">
+    <label>补充卖点（可选）</label>
+    <input id="point" placeholder="例如：全盛时期有多壮观 / 孩子还没睡 / 人均15吃到撑" maxlength="40">
+    <button class="go" id="go">生成文案</button>
+  </div>
+  <div class="card" id="result" style="display:none"></div>
+</div>
+<div class="toast" id="toast">已复制 ✓</div>
+<script>
+const TEMPLATES = {
+  history: {
+    titles: [
+      "{topic}被毁之前，到底有多壮观？",
+      "如果{topic}还在，今天会是什么样子？",
+      "90%的人不知道，{topic}曾经{point}",
+      "带你穿越回去，看一眼{topic}的全盛时期",
+      "{topic}消失的那一天，到底发生了什么？",
+      "这才是{topic}真正的样子，看完沉默了"
+    ],
+    captions: [
+      "用AI复原想象画面，带大家看看{topic}当年的样子。{point}。下一期想看我复原哪里？评论区告诉我。",
+      "{topic}的故事，值得被更多人知道。画面为AI复原想象，仅供参考。你还想看哪个历史现场？"
+    ],
+    tags: ["#历史科普","#AI复原","#中国历史","#涨知识","#历史现场"]
+  },
+  family: {
+    titles: [
+      "别人下班是休息，我下班才是真正开始上班",
+      "{topic}这一幕，值了",
+      "当爸爸的都懂：{topic}",
+      "{point}，你家是不是也这样？",
+      "一家四口的日常：{topic}",
+      "累了一天，回家看到这一幕全值了"
+    ],
+    captions: [
+      "{topic}。日子不富裕，但这一刻是真的幸福。你家爸爸几点下班？评论区聊聊。",
+      "记录一家四口的普通一天。{point}。你家是不是也这样？"
+    ],
+    tags: ["#一家四口","#带娃日常","#家庭日常","#打工人","#爸爸带娃"]
+  },
+  merchant: {
+    titles: [
+      "在本地，{topic}居然{point}？",
+      "这家{topic}，我一周能来三次",
+      "别再排队了！{topic}的正确打开方式",
+      "{point}，老板这是不想赚钱了吗",
+      "本地人私藏的{topic}，外地人根本找不到",
+      "花小钱办大事：{topic}真实测评"
+    ],
+    captions: [
+      "今天探店{topic}，{point}。地址和营业时间放评论区了，想去的先收藏。你们还想看哪家？",
+      "{topic}实测来了，优缺点都说清楚。觉得有用点个关注，下期继续探。"
+    ],
+    tags: ["#探店","#本地美食","#本地生活","#性价比","#同城推荐"]
+  }
+};
+const $ = id => document.getElementById(id);
+function fill(s, topic, point){ return s.replaceAll("{topic}", topic).replaceAll("{point}", point || topic); }
+function shuffle(a){ return [...a].sort(() => Math.random() - 0.5); }
+function item(text){
+  const d = document.createElement("div"); d.className = "item";
+  const p = document.createElement("p"); p.textContent = text;
+  const b = document.createElement("button"); b.className = "copy"; b.textContent = "复制";
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); }
+    catch(e){ const t=document.createElement("textarea"); t.value=text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    const toast = $("toast"); toast.style.display = "block"; setTimeout(() => toast.style.display = "none", 1200);
+  };
+  d.append(p, b); return d;
+}
+$("go").onclick = () => {
+  const topic = $("topic").value.trim();
+  if(!topic){ alert("先填一下视频主题"); $("topic").focus(); return; }
+  const point = $("point").value.trim();
+  const t = TEMPLATES[$("industry").value];
+  const box = $("result"); box.innerHTML = ""; box.style.display = "block";
+  const h1 = document.createElement("h2"); h1.textContent = "钩子标题（选一个）"; box.appendChild(h1);
+  shuffle(t.titles).slice(0,4).forEach(s => box.appendChild(item(fill(s, topic, point))));
+  const h2 = document.createElement("h2"); h2.textContent = "发布文案"; box.appendChild(h2);
+  t.captions.forEach(s => box.appendChild(item(fill(s, topic, point))));
+  const h3 = document.createElement("h2"); h3.textContent = "话题标签"; box.appendChild(h3);
+  box.appendChild(item(t.tags.join(" ")));
+  box.scrollIntoView({behavior:"smooth"});
+};
+</script>
+</body>
+</html>
